@@ -1,4 +1,4 @@
-﻿# Cloak-HireGuard
+# Cloak-HireGuard
 
 **Guardrails-protected RAG and tool-calling HR portal with Role-Based Access Control (RBAC).**
 
