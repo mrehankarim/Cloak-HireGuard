@@ -22,7 +22,7 @@ from app.services.leave_service import (
     to_leave_out,
 )
 from app.services.rag_service import build_citations, generate_rag_answer, retrieve_policy_chunks
-from app.services.support_service import create_support_request_for_user, to_support_out
+from app.services.support_service import create_support_request_for_user, list_support_requests_for_user, to_support_out
 
 
 class SearchPoliciesInput(BaseModel):
@@ -97,6 +97,11 @@ def create_support_request(category: str, description: str) -> str:
     return ""
 
 
+@tool(description="Check the authenticated employee's recent support tickets, statuses and HR replies.", args_schema=EmptyInput)
+def get_my_support_requests() -> str:
+    return ""
+
+
 @tool(description="Approve a pending leave request (always requires human HR approval outside agent).", args_schema=ReviewLeaveInput)
 def approve_leave_request(request_id: str) -> str:
     return ""
@@ -116,6 +121,7 @@ LANGCHAIN_TOOLS = [
     list_employee_records,
     get_employee_record,
     create_support_request,
+    get_my_support_requests,
     approve_leave_request,
     reject_leave_request,
 ]
@@ -146,7 +152,7 @@ async def _handle_search_hr_policies(ctx: CloakContext, args: Dict[str, Any]) ->
             ),
             "citations": [],
             "excerpts": [],
-            "injection_detected": False,
+            "injection_detected": injection_detected,
         }
     citations = build_citations(chunks)
     excerpts = [
@@ -231,6 +237,12 @@ async def _handle_create_support_request(ctx: CloakContext, args: Dict[str, Any]
 
 ToolHandler = Callable[[CloakContext, Dict[str, Any]], Awaitable[Dict[str, Any]]]
 
+
+async def _handle_get_my_support_requests(ctx: CloakContext, args: Dict[str, Any]) -> Dict[str, Any]:
+    user = await _get_user_from_ctx(ctx)
+    tickets = await list_support_requests_for_user(user)
+    return {"tickets": [to_support_out(t).model_dump(mode="json") for t in tickets[:10]]}
+
 TOOL_HANDLERS: Dict[str, Optional[ToolHandler]] = {
     "search_hr_policies": _handle_search_hr_policies,
     "get_my_profile": _handle_get_my_profile,
@@ -240,6 +252,7 @@ TOOL_HANDLERS: Dict[str, Optional[ToolHandler]] = {
     "list_employee_records": _handle_list_employee_records,
     "get_employee_record": _handle_get_employee_record,
     "create_support_request": _handle_create_support_request,
+    "get_my_support_requests": _handle_get_my_support_requests,
     "approve_leave_request": None,
     "reject_leave_request": None,
 }

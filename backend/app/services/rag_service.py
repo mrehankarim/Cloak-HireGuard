@@ -79,7 +79,7 @@ async def retrieve_policy_chunks(
         else:
             chunk["prompt_injection_flagged"] = False
 
-    return relevant, injection_detected
+    return [c for c in relevant if not c["prompt_injection_flagged"]], injection_detected
 
 
 def build_citations(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -140,7 +140,7 @@ async def generate_rag_answer(
                 f"authorized for your role ({user_role})."
             ),
             "citations": [],
-            "injection_detected": False,
+            "injection_detected": injection_detected,
         }
 
     citations = build_citations(chunks)

@@ -82,6 +82,9 @@ _DEFAULT_FALLBACK_POLICIES: Dict[tuple[UserRole, str], tuple[bool, bool]] = {
     (UserRole.EMPLOYEE, "create_support_request"): (True, False),
     (UserRole.HR, "create_support_request"): (True, False),
     (UserRole.ADMIN, "create_support_request"): (True, False),
+    (UserRole.EMPLOYEE, "get_my_support_requests"): (True, False),
+    (UserRole.HR, "get_my_support_requests"): (True, False),
+    (UserRole.ADMIN, "get_my_support_requests"): (True, False),
     (UserRole.EMPLOYEE, "approve_leave_request"): (False, False),
     (UserRole.HR, "approve_leave_request"): (True, True),
     (UserRole.ADMIN, "approve_leave_request"): (True, True),
@@ -153,7 +156,7 @@ class CloakGateway:
 
             supplied_emp = args.get("employee_id")
             if (
-                tool_name in ("get_my_profile", "get_my_leave_balance", "get_my_leave_requests", "submit_leave_request", "create_support_request")
+                tool_name in ("get_my_profile", "get_my_leave_balance", "get_my_leave_requests", "submit_leave_request", "create_support_request", "get_my_support_requests")
                 and supplied_emp
                 and supplied_emp != ctx.employee_id
             ):
