@@ -1,4 +1,5 @@
 import type {
+  AuditChainVerifyOut,
   AuditDecision,
   AuditLogOut,
   ChatResponse,
@@ -286,6 +287,8 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<AuditLogOut[]>(`/admin/audit-logs${suffix}`);
   },
+  verifyAuditChain: () =>
+    apiFetch<AuditChainVerifyOut>("/admin/audit-logs/verify"),
   dlpOverview: () => apiFetch<DlpOverviewOut>("/admin/dlp/overview"),
   createDlpCanary: (payload: {
     label: string;

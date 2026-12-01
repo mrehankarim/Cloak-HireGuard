@@ -1,12 +1,10 @@
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import get_current_user
 from app.core.security import hash_password, verify_password, create_access_token
-from app.models.audit_log import AuditLog, AuditDecision
-from app.models.user import User, UserRole
+from app.models.audit_log import AuditDecision
+from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
@@ -14,19 +12,20 @@ from app.schemas.auth import (
     TokenResponse,
     UserOut,
 )
+from app.services.audit_service import record_audit_event
 
 router = APIRouter()
 
 
 async def _log(user: User, tool: str, decision: AuditDecision, reason: str = "") -> None:
-    await AuditLog(
+    await record_audit_event(
         user_id=str(user.id),
         user_role=user.role,
+        action=tool,
         tool_name=tool,
         decision=decision,
         reason=reason,
-        timestamp=datetime.utcnow(),
-    ).insert()
+    )
 
 
 async def _authenticate(email: str, password: str) -> User:

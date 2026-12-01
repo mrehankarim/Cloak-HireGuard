@@ -10,6 +10,7 @@ from app.models.employee import Employee, EmploymentStatus
 from app.models.security_policy import SecurityPolicy
 from app.models.user import User, UserRole
 from app.schemas.admin import (
+    AuditChainVerifyOut,
     AuditLogOut,
     CreateUserRequest,
     DlpCanaryCreateRequest,
@@ -23,7 +24,7 @@ from app.schemas.admin import (
     UserAdminOut,
 )
 from app.security.dlp import get_masked_system_canary
-from app.services.audit_service import record_audit_event
+from app.services.audit_service import record_audit_event, verify_audit_chain
 from app.services.employee_service import _next_employee_id
 
 router = APIRouter()
@@ -261,6 +262,23 @@ async def list_security_policies(
     return [_policy_out(p) for p in policies]
 
 
+def _audit_log_out(log: AuditLog) -> AuditLogOut:
+    return AuditLogOut(
+        id=str(log.id),
+        seq=log.seq,
+        prev_hash=log.prev_hash,
+        entry_hash=log.entry_hash,
+        user_id=log.user_id,
+        user_role=log.user_role,
+        action=log.action,
+        tool_name=log.tool_name,
+        resource_id=log.resource_id,
+        decision=log.decision,
+        reason=log.reason,
+        timestamp=log.timestamp,
+    )
+
+
 @router.get("/audit-logs", response_model=List[AuditLogOut], summary="View audit logs")
 async def get_audit_logs(
     skip: int = Query(0, ge=0),
@@ -278,22 +296,18 @@ async def get_audit_logs(
     if decision:
         query = query.find(AuditLog.decision == decision)
 
-    logs = await query.sort(-AuditLog.timestamp).skip(skip).limit(limit).to_list()
+    logs = await query.sort(-AuditLog.seq, -AuditLog.timestamp).skip(skip).limit(limit).to_list()
+    return [_audit_log_out(log) for log in logs]
 
-    return [
-        AuditLogOut(
-            id=str(log.id),
-            user_id=log.user_id,
-            user_role=log.user_role,
-            action=log.action,
-            tool_name=log.tool_name,
-            resource_id=log.resource_id,
-            decision=log.decision,
-            reason=log.reason,
-            timestamp=log.timestamp,
-        )
-        for log in logs
-    ]
+
+@router.get(
+    "/audit-logs/verify",
+    response_model=AuditChainVerifyOut,
+    summary="Verify cryptographic HMAC-SHA256 integrity of the audit ledger",
+)
+async def verify_audit_logs_chain(admin: User = Depends(require_admin)):
+    result = await verify_audit_chain()
+    return AuditChainVerifyOut(**result)
 
 
 def _mask_canary_value(val: str) -> str:
@@ -326,7 +340,7 @@ async def get_dlp_overview(admin: User = Depends(require_admin)):
     canaries = await DlpCanaryToken.find_all().sort(-DlpCanaryToken.created_at).to_list()
     dlp_logs = (
         await AuditLog.find(AuditLog.tool_name == "cloak_dlp")
-        .sort(-AuditLog.timestamp)
+        .sort(-AuditLog.seq, -AuditLog.timestamp)
         .limit(50)
         .to_list()
     )
@@ -346,20 +360,7 @@ async def get_dlp_overview(admin: User = Depends(require_admin)):
             active_canaries=sum(1 for c in canaries if c.is_active),
         ),
         canaries=[_canary_out(c) for c in canaries],
-        recent_events=[
-            AuditLogOut(
-                id=str(log.id),
-                user_id=log.user_id,
-                user_role=log.user_role,
-                action=log.action,
-                tool_name=log.tool_name,
-                resource_id=log.resource_id,
-                decision=log.decision,
-                reason=log.reason,
-                timestamp=log.timestamp,
-            )
-            for log in dlp_logs
-        ],
+        recent_events=[_audit_log_out(log) for log in dlp_logs],
     )
 
 

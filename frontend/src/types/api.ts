@@ -165,6 +165,9 @@ export interface SecurityPolicyOut {
 
 export interface AuditLogOut {
   id: string;
+  seq?: number | null;
+  prev_hash?: string | null;
+  entry_hash?: string | null;
   user_id: string;
   user_role: string;
   action: string | null;
@@ -173,6 +176,29 @@ export interface AuditLogOut {
   decision: AuditDecision;
   reason: string | null;
   timestamp: string;
+}
+
+export interface AuditChainIssueOut {
+  issue_type: string;
+  seq: number | null;
+  log_id: string | null;
+  expected_hash: string | null;
+  stored_hash: string | null;
+  detail: string;
+}
+
+export interface AuditChainVerifyOut {
+  status: "INTACT" | "TAMPERED" | "EMPTY" | "LEGACY_ONLY" | string;
+  intact: boolean;
+  total_records: number;
+  chained_records: number;
+  verified_records: number;
+  legacy_records: number;
+  genesis_hash: string;
+  head_seq: number | null;
+  head_hash: string | null;
+  verified_at: string;
+  issues: AuditChainIssueOut[];
 }
 
 export interface DlpCanaryOut {

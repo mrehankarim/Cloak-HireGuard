@@ -53,6 +53,9 @@ class SecurityPolicyOut(BaseModel):
 
 class AuditLogOut(BaseModel):
     id: str
+    seq: Optional[int] = None
+    prev_hash: Optional[str] = None
+    entry_hash: Optional[str] = None
     user_id: str
     user_role: str
     action: Optional[str] = None
@@ -61,6 +64,29 @@ class AuditLogOut(BaseModel):
     decision: AuditDecision
     reason: Optional[str] = None
     timestamp: datetime
+
+
+class AuditChainIssueOut(BaseModel):
+    issue_type: str
+    seq: Optional[int] = None
+    log_id: Optional[str] = None
+    expected_hash: Optional[str] = None
+    stored_hash: Optional[str] = None
+    detail: str
+
+
+class AuditChainVerifyOut(BaseModel):
+    status: str
+    intact: bool
+    total_records: int
+    chained_records: int
+    verified_records: int
+    legacy_records: int
+    genesis_hash: str
+    head_seq: Optional[int] = None
+    head_hash: Optional[str] = None
+    verified_at: datetime
+    issues: List[AuditChainIssueOut]
 
 
 class DlpCanaryCreateRequest(BaseModel):
