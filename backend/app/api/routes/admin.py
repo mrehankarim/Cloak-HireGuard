@@ -19,6 +19,9 @@ from app.schemas.admin import (
     DlpStatsOut,
     SecurityPolicyOut,
     SecurityPolicyUpsertRequest,
+    ThreatLockRequest,
+    ThreatRadarOverviewOut,
+    ThreatUserStatusOut,
     UpdateRoleRequest,
     UpdateStatusRequest,
     UserAdminOut,
@@ -26,6 +29,11 @@ from app.schemas.admin import (
 from app.security.dlp import get_masked_system_canary
 from app.services.audit_service import record_audit_event, verify_audit_chain
 from app.services.employee_service import _next_employee_id
+from app.services.threat_service import (
+    get_threat_radar_overview,
+    reset_user_threat,
+    set_user_manual_lock,
+)
 
 router = APIRouter()
 
@@ -454,3 +462,42 @@ async def delete_dlp_canary(
         reason=f"Deleted Canary Token '{label}'",
     )
     return None
+
+
+@router.get(
+    "/threat-radar",
+    response_model=ThreatRadarOverviewOut,
+    summary="Get Cloak Threat Radar risk scores, attack activity, and decision distribution",
+)
+async def threat_radar_overview(admin: User = Depends(require_admin)):
+    return await get_threat_radar_overview()
+
+
+@router.post(
+    "/threat-radar/users/{user_id}/reset",
+    response_model=ThreatUserStatusOut,
+    summary="Clear rolling Threat Radar risk score and unlock assistant access for a user",
+)
+async def threat_radar_reset_user(
+    user_id: str,
+    admin: User = Depends(require_admin),
+):
+    return await reset_user_threat(user_id, admin=admin)
+
+
+@router.patch(
+    "/threat-radar/users/{user_id}/lock",
+    response_model=ThreatUserStatusOut,
+    summary="Manually lock or unlock a user's AI assistant access",
+)
+async def threat_radar_lock_user(
+    user_id: str,
+    body: ThreatLockRequest,
+    admin: User = Depends(require_admin),
+):
+    return await set_user_manual_lock(
+        user_id,
+        locked=body.locked,
+        reason=body.reason,
+        admin=admin,
+    )

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Lock, Plus, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { DlpShieldTab } from "@/components/DlpShieldTab";
+import { ThreatRadarTab } from "@/components/ThreatRadarTab";
 import { AlertBanner, Modal, PageHeader, Panel, StatusBadge } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, adminApi } from "@/lib/api";
@@ -25,7 +26,7 @@ function shortHash(hash?: string | null): string {
 
 export default function AdminGovernancePage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<"users" | "policies" | "audit" | "dlp">("users");
+  const [tab, setTab] = useState<"users" | "policies" | "audit" | "dlp" | "threat">("users");
   const [users, setUsers] = useState<UserAdminOut[]>([]);
   const [policies, setPolicies] = useState<SecurityPolicyOut[]>([]);
   const [logs, setLogs] = useState<AuditLogOut[]>([]);
@@ -269,7 +270,7 @@ export default function AdminGovernancePage() {
         </div>
       )}
 
-      <div className="inline-flex rounded-md border border-[#E4E4DF] bg-white p-1 mb-5">
+      <div className="inline-flex flex-wrap rounded-md border border-[#E4E4DF] bg-white p-1 mb-5">
         <button
           type="button"
           onClick={() => setTab("users")}
@@ -313,6 +314,17 @@ export default function AdminGovernancePage() {
           }`}
         >
           Output DLP &amp; Canaries
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("threat")}
+          className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-colors ${
+            tab === "threat"
+              ? "bg-[#1E3A8A] text-white"
+              : "text-[#52525B] hover:text-[#111113]"
+          }`}
+        >
+          Threat Radar
         </button>
       </div>
 
@@ -746,6 +758,8 @@ export default function AdminGovernancePage() {
       })()}
 
       {tab === "dlp" && <DlpShieldTab onAuditChanged={loadData} />}
+
+      {tab === "threat" && <ThreatRadarTab onAuditChanged={loadData} />}
 
       <Modal
         open={userModalOpen}

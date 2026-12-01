@@ -228,3 +228,63 @@ export interface DlpOverviewOut {
   canaries: DlpCanaryOut[];
   recent_events: AuditLogOut[];
 }
+
+export interface ThreatSignalCountOut {
+  signal: string;
+  label: string;
+  count: number;
+}
+
+export interface ThreatUserStatusOut {
+  user_id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  employee_id: string | null;
+  score: number;
+  risk_level: "LOW" | "ELEVATED" | "HIGH" | string;
+  is_locked: boolean;
+  manual_locked: boolean;
+  lock_reason: string | null;
+  blocked_count: number;
+  breakdown: Record<string, number>;
+  last_incident_at: string | null;
+  cooldown_expires_at: string | null;
+}
+
+export interface ThreatIncidentOut {
+  id: string;
+  seq: number | null;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  user_role: string;
+  tool_name: string;
+  action: string;
+  signal: string;
+  decision: string;
+  reason: string | null;
+  timestamp: string;
+}
+
+export interface ThreatRadarStatsOut {
+  total_events_window: number;
+  allowed_count: number;
+  denied_count: number;
+  flagged_count: number;
+  require_approval_count: number;
+  elevated_users: number;
+  high_risk_users: number;
+  locked_users: number;
+}
+
+export interface ThreatRadarOverviewOut {
+  rolling_window_minutes: number;
+  activity_window_minutes: number;
+  elevated_threshold: number;
+  high_threshold: number;
+  stats: ThreatRadarStatsOut;
+  signal_breakdown: ThreatSignalCountOut[];
+  watchlist: ThreatUserStatusOut[];
+  recent_incidents: ThreatIncidentOut[];
+}

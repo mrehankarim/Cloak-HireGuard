@@ -11,6 +11,7 @@ from app.schemas.chat import ChatRequest, ChatResponse, ChatSessionOut
 from app.security.cloak import CloakContext
 from app.security.dlp import redact_secrets_and_gov_ids
 from app.services.audit_service import record_audit_event
+from app.services.threat_service import enforce_assistant_threat_gate
 
 router = APIRouter()
 
@@ -56,7 +57,10 @@ async def chat_with_assistant(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied to this chat session",
             )
-    else:
+
+    await enforce_assistant_threat_gate(current_user)
+
+    if session is None:
         session = ChatSession(
             user_id=str(current_user.id),
             title=body.message[:60],

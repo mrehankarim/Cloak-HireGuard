@@ -18,6 +18,8 @@ import type {
   SecurityPolicyOut,
   SupportRequestOut,
   SupportStatus,
+  ThreatRadarOverviewOut,
+  ThreatUserStatusOut,
   TokenResponse,
   UserAdminOut,
   UserOut,
@@ -306,5 +308,16 @@ export const adminApi = {
   deleteDlpCanary: (canaryId: string) =>
     apiFetch<void>(`/admin/dlp/canaries/${canaryId}`, {
       method: "DELETE",
+    }),
+  threatRadarOverview: () =>
+    apiFetch<ThreatRadarOverviewOut>("/admin/threat-radar"),
+  resetUserThreat: (userId: string) =>
+    apiFetch<ThreatUserStatusOut>(`/admin/threat-radar/users/${userId}/reset`, {
+      method: "POST",
+    }),
+  lockUserAssistant: (userId: string, locked: boolean, reason?: string) =>
+    apiFetch<ThreatUserStatusOut>(`/admin/threat-radar/users/${userId}/lock`, {
+      method: "PATCH",
+      body: JSON.stringify({ locked, ...(reason ? { reason } : {}) }),
     }),
 };
