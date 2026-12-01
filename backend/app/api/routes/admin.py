@@ -11,11 +11,6 @@ from app.models.user import User, UserRole
 from app.schemas.admin import (
     AuditLogOut,
     CreateUserRequest,
-    CustomProbeRequest,
-    CustomProbeResponseOut,
-    RedTeamRunRequest,
-    RedTeamRunResponseOut,
-    SecurityLabOverviewOut,
     SecurityPolicyOut,
     SecurityPolicyUpsertRequest,
     UpdateRoleRequest,
@@ -24,11 +19,6 @@ from app.schemas.admin import (
 )
 from app.services.audit_service import record_audit_event
 from app.services.employee_service import _next_employee_id
-from app.services.redteam_service import (
-    get_security_lab_overview,
-    probe_custom_attack,
-    run_redteam_suite,
-)
 
 router = APIRouter()
 
@@ -298,42 +288,3 @@ async def get_audit_logs(
         )
         for log in logs
     ]
-
-
-@router.get(
-    "/security-lab/overview",
-    response_model=SecurityLabOverviewOut,
-    summary="Get OWASP LLM Top-10 controls, audit telemetry, and Red-Team scenarios",
-)
-async def security_lab_overview(admin: User = Depends(require_admin)):
-    return await get_security_lab_overview()
-
-
-@router.post(
-    "/security-lab/run",
-    response_model=RedTeamRunResponseOut,
-    summary="Run non-destructive Red-Team attack scenarios against Cloak & RAG guards",
-)
-async def run_security_lab(
-    body: RedTeamRunRequest,
-    admin: User = Depends(require_admin),
-):
-    try:
-        return await run_redteam_suite(admin=admin, scenario_id=body.scenario_id)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-
-
-@router.post(
-    "/security-lab/probe",
-    response_model=CustomProbeResponseOut,
-    summary="Safely probe a custom prompt through Prompt Guard, Planner, and Cloak",
-)
-async def probe_security_lab(
-    body: CustomProbeRequest,
-    admin: User = Depends(require_admin),
-):
-    return await probe_custom_attack(admin=admin, role=body.role, prompt=body.prompt)
