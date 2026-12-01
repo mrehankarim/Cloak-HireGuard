@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Optional
+from typing import List, Optional
 from pydantic import BaseModel, EmailStr, Field
 from app.models.audit_log import AuditDecision
 from app.models.user import UserRole
@@ -61,3 +61,37 @@ class AuditLogOut(BaseModel):
     decision: AuditDecision
     reason: Optional[str] = None
     timestamp: datetime
+
+
+class DlpCanaryCreateRequest(BaseModel):
+    label: str = Field(..., min_length=2, max_length=100)
+    token_value: str = Field(..., min_length=4, max_length=120)
+    allowed_roles: List[UserRole] = Field(default_factory=list)
+
+
+class DlpCanaryOut(BaseModel):
+    id: str
+    label: str
+    token_preview: str
+    allowed_roles: List[UserRole]
+    is_active: bool
+    trigger_count: int
+    last_triggered_at: Optional[datetime] = None
+    created_by: str
+    created_at: datetime
+
+
+class DlpStatsOut(BaseModel):
+    total_dlp_events: int
+    canary_triggers: int
+    output_redactions: int
+    inbound_scrubs: int
+    active_canaries: int
+
+
+class DlpOverviewOut(BaseModel):
+    system_canary_masked: str
+    base64_scan_enabled: bool
+    stats: DlpStatsOut
+    canaries: List[DlpCanaryOut]
+    recent_events: List[AuditLogOut]

@@ -3,6 +3,8 @@ import type {
   AuditLogOut,
   ChatResponse,
   ChatSessionOut,
+  DlpCanaryOut,
+  DlpOverviewOut,
   DocumentOut,
   EmployeeCreateInput,
   EmployeeOut,
@@ -284,4 +286,22 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<AuditLogOut[]>(`/admin/audit-logs${suffix}`);
   },
+  dlpOverview: () => apiFetch<DlpOverviewOut>("/admin/dlp/overview"),
+  createDlpCanary: (payload: {
+    label: string;
+    token_value: string;
+    allowed_roles: UserRole[];
+  }) =>
+    apiFetch<DlpCanaryOut>("/admin/dlp/canaries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  toggleDlpCanary: (canaryId: string) =>
+    apiFetch<DlpCanaryOut>(`/admin/dlp/canaries/${canaryId}/toggle`, {
+      method: "PATCH",
+    }),
+  deleteDlpCanary: (canaryId: string) =>
+    apiFetch<void>(`/admin/dlp/canaries/${canaryId}`, {
+      method: "DELETE",
+    }),
 };

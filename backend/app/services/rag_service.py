@@ -4,6 +4,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.core.config import settings
 from app.db.qdrant import search_authorized_chunks
 from app.models.audit_log import AuditDecision
+from app.models.user import UserRole
+from app.security.cloak import CloakContext
+from app.security.dlp import scan_and_protect_output
 from app.services.audit_service import record_audit_event
 from app.services.embedding_service import embed_query
 
@@ -198,10 +201,24 @@ async def generate_rag_answer(
             )
         answer_text = "\n".join(lines)
 
+    dlp_ctx = CloakContext(
+        user_id=user_id,
+        user_role=UserRole(user_role),
+        email="",
+        name="",
+        is_active=True,
+        employee_id=None,
+    )
+    dlp_outcome = await scan_and_protect_output(
+        ctx=dlp_ctx,
+        reply=answer_text,
+        citations=citations,
+    )
+
     return {
-        "answer": answer_text,
-        "citations": citations,
-        "injection_detected": injection_detected,
+        "answer": dlp_outcome.reply,
+        "citations": dlp_outcome.citations,
+        "injection_detected": injection_detected or dlp_outcome.blocked,
     }
 
 

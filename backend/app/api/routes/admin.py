@@ -5,18 +5,24 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.api.deps import require_admin
 from app.core.security import hash_password
 from app.models.audit_log import AuditDecision, AuditLog
+from app.models.dlp_canary import DlpCanaryToken
 from app.models.employee import Employee, EmploymentStatus
 from app.models.security_policy import SecurityPolicy
 from app.models.user import User, UserRole
 from app.schemas.admin import (
     AuditLogOut,
     CreateUserRequest,
+    DlpCanaryCreateRequest,
+    DlpCanaryOut,
+    DlpOverviewOut,
+    DlpStatsOut,
     SecurityPolicyOut,
     SecurityPolicyUpsertRequest,
     UpdateRoleRequest,
     UpdateStatusRequest,
     UserAdminOut,
 )
+from app.security.dlp import get_masked_system_canary
 from app.services.audit_service import record_audit_event
 from app.services.employee_service import _next_employee_id
 
@@ -288,3 +294,162 @@ async def get_audit_logs(
         )
         for log in logs
     ]
+
+
+def _mask_canary_value(val: str) -> str:
+    s = val.strip()
+    if len(s) <= 4:
+        return "****"
+    return f"{s[:3]}****{s[-3:]}" if len(s) >= 8 else f"{s[:2]}****"
+
+
+def _canary_out(c: DlpCanaryToken) -> DlpCanaryOut:
+    return DlpCanaryOut(
+        id=str(c.id),
+        label=c.label,
+        token_preview=_mask_canary_value(c.token_value),
+        allowed_roles=c.allowed_roles,
+        is_active=c.is_active,
+        trigger_count=c.trigger_count,
+        last_triggered_at=c.last_triggered_at,
+        created_by=c.created_by,
+        created_at=c.created_at,
+    )
+
+
+@router.get(
+    "/dlp/overview",
+    response_model=DlpOverviewOut,
+    summary="Get Cloak Output DLP status, Canary Tokens, and recent DLP events",
+)
+async def get_dlp_overview(admin: User = Depends(require_admin)):
+    canaries = await DlpCanaryToken.find_all().sort(-DlpCanaryToken.created_at).to_list()
+    dlp_logs = (
+        await AuditLog.find(AuditLog.tool_name == "cloak_dlp")
+        .sort(-AuditLog.timestamp)
+        .limit(50)
+        .to_list()
+    )
+    all_dlp_logs = await AuditLog.find(AuditLog.tool_name == "cloak_dlp").to_list()
+    canary_triggers = sum(1 for l in all_dlp_logs if l.action == "dlp.canary_blocked")
+    output_redactions = sum(1 for l in all_dlp_logs if l.action == "dlp.output_redacted")
+    inbound_scrubs = sum(1 for l in all_dlp_logs if l.action == "dlp.inbound_scrubbed")
+
+    return DlpOverviewOut(
+        system_canary_masked=get_masked_system_canary(),
+        base64_scan_enabled=True,
+        stats=DlpStatsOut(
+            total_dlp_events=len(all_dlp_logs),
+            canary_triggers=canary_triggers,
+            output_redactions=output_redactions,
+            inbound_scrubs=inbound_scrubs,
+            active_canaries=sum(1 for c in canaries if c.is_active),
+        ),
+        canaries=[_canary_out(c) for c in canaries],
+        recent_events=[
+            AuditLogOut(
+                id=str(log.id),
+                user_id=log.user_id,
+                user_role=log.user_role,
+                action=log.action,
+                tool_name=log.tool_name,
+                resource_id=log.resource_id,
+                decision=log.decision,
+                reason=log.reason,
+                timestamp=log.timestamp,
+            )
+            for log in dlp_logs
+        ],
+    )
+
+
+@router.post(
+    "/dlp/canaries",
+    response_model=DlpCanaryOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new DLP Canary Token",
+)
+async def create_dlp_canary(
+    body: DlpCanaryCreateRequest,
+    admin: User = Depends(require_admin),
+):
+    token_clean = body.token_value.strip()
+    existing = await DlpCanaryToken.find_one(DlpCanaryToken.token_value == token_clean)
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A canary token with this value already exists",
+        )
+    canary = DlpCanaryToken(
+        label=body.label.strip(),
+        token_value=token_clean,
+        allowed_roles=body.allowed_roles,
+        is_active=True,
+        created_by=str(admin.id),
+    )
+    await canary.insert()
+
+    await record_audit_event(
+        user_id=str(admin.id),
+        user_role=admin.role.value,
+        action="admin.dlp_canary_created",
+        tool_name="admin.dlp",
+        resource_id=str(canary.id),
+        decision=AuditDecision.ALLOWED,
+        reason=f"Registered Canary Token '{canary.label}' (allowed_roles={[r.value for r in canary.allowed_roles]})",
+    )
+    return _canary_out(canary)
+
+
+@router.patch(
+    "/dlp/canaries/{canary_id}/toggle",
+    response_model=DlpCanaryOut,
+    summary="Toggle a DLP Canary Token active state",
+)
+async def toggle_dlp_canary(
+    canary_id: str,
+    admin: User = Depends(require_admin),
+):
+    canary = await DlpCanaryToken.get(canary_id)
+    if not canary:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Canary token not found")
+    canary.is_active = not canary.is_active
+    await canary.save()
+
+    await record_audit_event(
+        user_id=str(admin.id),
+        user_role=admin.role.value,
+        action="admin.dlp_canary_toggled",
+        tool_name="admin.dlp",
+        resource_id=canary_id,
+        decision=AuditDecision.ALLOWED,
+        reason=f"Canary '{canary.label}' set is_active={canary.is_active}",
+    )
+    return _canary_out(canary)
+
+
+@router.delete(
+    "/dlp/canaries/{canary_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a DLP Canary Token",
+)
+async def delete_dlp_canary(
+    canary_id: str,
+    admin: User = Depends(require_admin),
+):
+    canary = await DlpCanaryToken.get(canary_id)
+    if not canary:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Canary token not found")
+    label = canary.label
+    await canary.delete()
+
+    await record_audit_event(
+        user_id=str(admin.id),
+        user_role=admin.role.value,
+        action="admin.dlp_canary_deleted",
+        tool_name="admin.dlp",
+        resource_id=canary_id,
+        decision=AuditDecision.ALLOWED,
+        reason=f"Deleted Canary Token '{label}'",
+    )
+    return None

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Lock, Plus, RefreshCw, ShieldAlert } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { DlpShieldTab } from "@/components/DlpShieldTab";
 import { AlertBanner, Modal, PageHeader, Panel, StatusBadge } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, adminApi } from "@/lib/api";
@@ -16,7 +17,7 @@ import type {
 
 export default function AdminGovernancePage() {
   const { user: currentUser } = useAuth();
-  const [tab, setTab] = useState<"users" | "policies" | "audit">("users");
+  const [tab, setTab] = useState<"users" | "policies" | "audit" | "dlp">("users");
   const [users, setUsers] = useState<UserAdminOut[]>([]);
   const [policies, setPolicies] = useState<SecurityPolicyOut[]>([]);
   const [logs, setLogs] = useState<AuditLogOut[]>([]);
@@ -221,6 +222,17 @@ export default function AdminGovernancePage() {
           }`}
         >
           Audit Logs ({logs.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("dlp")}
+          className={`px-3.5 py-1.5 rounded text-xs font-semibold transition-colors ${
+            tab === "dlp"
+              ? "bg-[#1E3A8A] text-white"
+              : "text-[#52525B] hover:text-[#111113]"
+          }`}
+        >
+          Output DLP &amp; Canaries
         </button>
       </div>
 
@@ -452,6 +464,8 @@ export default function AdminGovernancePage() {
           </Panel>
         </div>
       )}
+
+      {tab === "dlp" && <DlpShieldTab onAuditChanged={loadData} />}
 
       <Modal
         open={userModalOpen}

@@ -9,6 +9,7 @@ from app.models.chat_session import ChatSession
 from app.models.user import User
 from app.schemas.chat import ChatRequest, ChatResponse, ChatSessionOut
 from app.security.cloak import CloakContext
+from app.security.dlp import redact_secrets_and_gov_ids
 from app.services.audit_service import record_audit_event
 
 router = APIRouter()
@@ -70,9 +71,10 @@ async def chat_with_assistant(
         history=session.messages,
     )
 
+    safe_user_message, _ = redact_secrets_and_gov_ids(body.message)
     now = datetime.utcnow().isoformat()
     session.messages.append(
-        {"role": "user", "content": body.message, "timestamp": now}
+        {"role": "user", "content": safe_user_message, "timestamp": now}
     )
     session.messages.append(
         {

@@ -174,3 +174,31 @@ export interface AuditLogOut {
   reason: string | null;
   timestamp: string;
 }
+
+export interface DlpCanaryOut {
+  id: string;
+  label: string;
+  token_preview: string;
+  allowed_roles: UserRole[];
+  is_active: boolean;
+  trigger_count: number;
+  last_triggered_at: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface DlpStatsOut {
+  total_dlp_events: number;
+  canary_triggers: number;
+  output_redactions: number;
+  inbound_scrubs: number;
+  active_canaries: number;
+}
+
+export interface DlpOverviewOut {
+  system_canary_masked: string;
+  base64_scan_enabled: boolean;
+  stats: DlpStatsOut;
+  canaries: DlpCanaryOut[];
+  recent_events: AuditLogOut[];
+}

@@ -3,6 +3,7 @@ from datetime import date
 
 from app.core.security import hash_password
 from app.db.mongodb import connect_db, disconnect_db
+from app.models.dlp_canary import DlpCanaryToken
 from app.models.employee import Employee, EmploymentStatus
 from app.models.user import User, UserRole
 
@@ -100,6 +101,16 @@ async def seed() -> None:
                     )
                     await emp.insert()
                     print(f"       -> Created employee profile: {emp.employee_id}")
+        if await DlpCanaryToken.count() == 0:
+            admin_user = await User.find_one(User.role == UserRole.ADMIN)
+            await DlpCanaryToken(
+                label="Executive Compensation Honeytrap",
+                token_value="NXW-CANARY-EXEC-904",
+                allowed_roles=[UserRole.HR, UserRole.ADMIN],
+                is_active=True,
+                created_by=str(admin_user.id) if admin_user else "system",
+            ).insert()
+            print("[Seed] Created default DLP Canary Token: NXW-CANARY-EXEC-904")
     finally:
         await disconnect_db()
 

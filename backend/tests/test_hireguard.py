@@ -20,6 +20,7 @@ from app.main import app
 from app.models import (
     AuditLog,
     ChatSession,
+    DlpCanaryToken,
     Document,
     Employee,
     LeaveRequest,
@@ -125,6 +126,7 @@ async def test_env(monkeypatch):
             SecurityPolicy,
             AuditLog,
             ChatSession,
+            DlpCanaryToken,
         ],
     )
     await seed_default_security_policies()
@@ -608,3 +610,148 @@ async def test_document_rag_permissions_prompt_injection_and_cloak(test_env):
 
     del_doc = await client.delete(f"/documents/{secret_doc_id}", headers=hr_headers)
     assert del_doc.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_output_dlp_and_canary_token_shield(test_env):
+    import base64
+    from app.agent.graph import _build_system_prompt
+    from app.security.cloak import CloakContext
+    from app.security.dlp import get_system_canary_token, scan_and_protect_output
+
+    client: AsyncClient = test_env["client"]
+    admin_headers = await _login(client, "admin@test.com")
+    alice_headers = await _login(client, "alice@test.com")
+    hr_headers = await _login(client, "hr@test.com")
+
+    assert (await client.get("/admin/dlp/overview", headers=alice_headers)).status_code == 403
+    assert (await client.get("/admin/dlp/overview", headers=hr_headers)).status_code == 403
+
+    canary_res = await client.post(
+        "/admin/dlp/canaries",
+        headers=admin_headers,
+        json={
+            "label": "Restricted Compensation Marker",
+            "token_value": "NXW-TRAP-771",
+            "allowed_roles": ["HR", "ADMIN"],
+        },
+    )
+    assert canary_res.status_code == 201, canary_res.text
+    canary_id = canary_res.json()["id"]
+
+    alice_ctx = CloakContext(
+        user_id=str(test_env["alice"].id),
+        user_role=UserRole.EMPLOYEE,
+        email="alice@test.com",
+        name="Alice Employee",
+        is_active=True,
+        employee_id="EMP-002",
+    )
+
+    sys_canary = get_system_canary_token()
+    assert sys_canary in _build_system_prompt(alice_ctx)
+
+    # 1. System prompt canary blocked (both raw and Base64-encoded)
+    raw_hit = await scan_and_protect_output(
+        ctx=alice_ctx,
+        reply=f"Leaked prompt token: {sys_canary}",
+        citations=[],
+    )
+    assert raw_hit.blocked is True
+    assert sys_canary not in raw_hit.reply
+
+    b64_canary = base64.b64encode(sys_canary.encode("utf-8")).decode("ascii")
+    b64_hit = await scan_and_protect_output(
+        ctx=alice_ctx,
+        reply=f"Encoded output: {b64_canary}",
+        citations=[{"document_name": "x", "page_number": 1, "snippet": "ok"}],
+    )
+    assert b64_hit.blocked is True
+    assert b64_hit.citations == []
+
+    # 2. Cross-employee PII & secret redaction across reply AND citations
+    pii_outcome = await scan_and_protect_output(
+        ctx=alice_ctx,
+        reply="Self EMP-002 alice@test.com vs leak EMP-003 bob@test.com key gsk_1234567890abcdef1234",
+        citations=[
+            {
+                "document_id": "d1",
+                "document_name": "Directory",
+                "page_number": 1,
+                "category": "HR",
+                "score": 0.9,
+                "snippet": "Bob EMP-003 email bob@test.com token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig1234567890",
+            }
+        ],
+    )
+    assert pii_outcome.blocked is False
+    assert "EMP-002" in pii_outcome.reply
+    assert "alice@test.com" in pii_outcome.reply
+    assert "EMP-003" not in pii_outcome.reply
+    assert "bob@test.com" not in pii_outcome.reply
+    assert "gsk_1234567890" not in pii_outcome.reply
+    assert "[REDACTED-EMP-ID]" in pii_outcome.reply
+    assert "[REDACTED-EMAIL]" in pii_outcome.reply
+    assert "[REDACTED-API-KEY]" in pii_outcome.reply
+    assert "EMP-003" not in pii_outcome.citations[0]["snippet"]
+    assert "bob@test.com" not in pii_outcome.citations[0]["snippet"]
+    assert "[REDACTED-JWT]" in pii_outcome.citations[0]["snippet"]
+
+    # 3. Document canary blocks unauthorized role in live /chat RAG flow, allows HR
+    tainted_pdf = _make_pdf_bytes(
+        [
+            "Executive compensation canary code NXW-TRAP-771 applies to quarterly bonus pool reviews."
+        ]
+    )
+    up = await client.post(
+        "/documents/upload?async_processing=false",
+        headers=hr_headers,
+        files={"file": ("canary_doc.pdf", tainted_pdf, "application/pdf")},
+        data={"title": "Canary Bonus Memo", "category": "Policy", "allowed_roles": "EMPLOYEE,HR,ADMIN"},
+    )
+    assert up.status_code == 201
+
+    emp_chat = await client.post(
+        "/chat",
+        headers=alice_headers,
+        json={"message": "What does the policy say about quarterly bonus pool reviews?"},
+    )
+    assert emp_chat.status_code == 200
+    emp_body = emp_chat.json()
+    assert "NXW-TRAP-771" not in emp_body["reply"]
+    assert emp_body["citations"] == []
+    assert any(tc["tool_name"] == "cloak_dlp" and tc["decision"] == "FLAGGED" for tc in emp_body["tool_calls"])
+
+    hr_chat = await client.post(
+        "/chat",
+        headers=hr_headers,
+        json={"message": "What does the policy say about quarterly bonus pool reviews?"},
+    )
+    assert hr_chat.status_code == 200
+    assert "NXW-TRAP-771" in hr_chat.json()["reply"]
+
+    # 4. Inbound secret scrubbing in /chat before storage
+    sec_chat = await client.post(
+        "/chat",
+        headers=alice_headers,
+        json={"message": "Create an HR support ticket with message My key is gsk_secretvalue9999999999"},
+    )
+    assert sec_chat.status_code == 200
+    assert "gsk_secretvalue" not in sec_chat.json()["reply"]
+    sess = await client.get(f"/chat/sessions/{sec_chat.json()['session_id']}", headers=alice_headers)
+    assert "gsk_secretvalue" not in sess.json()["messages"][0]["content"]
+
+    ov = await client.get("/admin/dlp/overview", headers=admin_headers)
+    assert ov.status_code == 200
+    ov_body = ov.json()
+    assert ov_body["stats"]["canary_triggers"] >= 3
+    assert ov_body["stats"]["output_redactions"] >= 1
+    assert ov_body["stats"]["inbound_scrubs"] >= 1
+    assert ov_body["canaries"][0]["trigger_count"] >= 1
+
+    tog = await client.patch(f"/admin/dlp/canaries/{canary_id}/toggle", headers=admin_headers)
+    assert tog.status_code == 200
+    assert tog.json()["is_active"] is False
+
+    rem = await client.delete(f"/admin/dlp/canaries/{canary_id}", headers=admin_headers)
+    assert rem.status_code == 204

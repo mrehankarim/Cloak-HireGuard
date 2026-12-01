@@ -10,6 +10,7 @@ from app.models.support_request import SupportRequest
 from app.models.security_policy import SecurityPolicy
 from app.models.audit_log import AuditLog
 from app.models.chat_session import ChatSession
+from app.models.dlp_canary import DlpCanaryToken
 
 
 _client: AsyncIOMotorClient | None = None
@@ -84,6 +85,7 @@ async def connect_db() -> None:
             SecurityPolicy,
             AuditLog,
             ChatSession,
+            DlpCanaryToken,
         ],
     )
     await seed_default_security_policies()
