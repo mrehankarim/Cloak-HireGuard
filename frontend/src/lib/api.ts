@@ -3,6 +3,7 @@ import type {
   AuditLogOut,
   ChatResponse,
   ChatSessionOut,
+  CustomProbeResponseOut,
   DocumentOut,
   EmployeeCreateInput,
   EmployeeOut,
@@ -12,6 +13,8 @@ import type {
   LeaveRequestOut,
   LeaveStatus,
   LeaveType,
+  RedTeamRunResponseOut,
+  SecurityLabOverviewOut,
   SecurityPolicyOut,
   SupportRequestOut,
   SupportStatus,
@@ -284,4 +287,16 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<AuditLogOut[]>(`/admin/audit-logs${suffix}`);
   },
+  securityLabOverview: () =>
+    apiFetch<SecurityLabOverviewOut>("/admin/security-lab/overview"),
+  runSecurityLab: (scenarioId = "ALL") =>
+    apiFetch<RedTeamRunResponseOut>("/admin/security-lab/run", {
+      method: "POST",
+      body: JSON.stringify({ scenario_id: scenarioId }),
+    }),
+  probeSecurityLab: (role: UserRole, prompt: string) =>
+    apiFetch<CustomProbeResponseOut>("/admin/security-lab/probe", {
+      method: "POST",
+      body: JSON.stringify({ role, prompt }),
+    }),
 };
