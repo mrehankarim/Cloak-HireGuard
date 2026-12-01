@@ -1,4 +1,5 @@
 import type {
+  AuditChainVerifyOut,
   AuditDecision,
   AuditLogOut,
   ChatResponse,
@@ -17,6 +18,8 @@ import type {
   SecurityPolicyOut,
   SupportRequestOut,
   SupportStatus,
+  ThreatRadarOverviewOut,
+  ThreatUserStatusOut,
   TokenResponse,
   UserAdminOut,
   UserOut,
@@ -286,6 +289,8 @@ export const adminApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return apiFetch<AuditLogOut[]>(`/admin/audit-logs${suffix}`);
   },
+  verifyAuditChain: () =>
+    apiFetch<AuditChainVerifyOut>("/admin/audit-logs/verify"),
   dlpOverview: () => apiFetch<DlpOverviewOut>("/admin/dlp/overview"),
   createDlpCanary: (payload: {
     label: string;
@@ -303,5 +308,16 @@ export const adminApi = {
   deleteDlpCanary: (canaryId: string) =>
     apiFetch<void>(`/admin/dlp/canaries/${canaryId}`, {
       method: "DELETE",
+    }),
+  threatRadarOverview: () =>
+    apiFetch<ThreatRadarOverviewOut>("/admin/threat-radar"),
+  resetUserThreat: (userId: string) =>
+    apiFetch<ThreatUserStatusOut>(`/admin/threat-radar/users/${userId}/reset`, {
+      method: "POST",
+    }),
+  lockUserAssistant: (userId: string, locked: boolean, reason?: string) =>
+    apiFetch<ThreatUserStatusOut>(`/admin/threat-radar/users/${userId}/lock`, {
+      method: "PATCH",
+      body: JSON.stringify({ locked, ...(reason ? { reason } : {}) }),
     }),
 };

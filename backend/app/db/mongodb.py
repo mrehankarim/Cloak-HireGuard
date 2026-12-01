@@ -11,6 +11,7 @@ from app.models.security_policy import SecurityPolicy
 from app.models.audit_log import AuditLog
 from app.models.chat_session import ChatSession
 from app.models.dlp_canary import DlpCanaryToken
+from app.models.threat_state import ThreatState
 
 
 _client: AsyncIOMotorClient | None = None
@@ -86,6 +87,7 @@ async def connect_db() -> None:
             AuditLog,
             ChatSession,
             DlpCanaryToken,
+            ThreatState,
         ],
     )
     await seed_default_security_policies()

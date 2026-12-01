@@ -7,6 +7,7 @@ from app.models.security_policy import SecurityPolicy
 from app.models.audit_log import AuditLog, AuditDecision
 from app.models.chat_session import ChatSession
 from app.models.dlp_canary import DlpCanaryToken
+from app.models.threat_state import ThreatState
 
 __all__ = [
     "User", "UserRole",
@@ -18,4 +19,5 @@ __all__ = [
     "AuditLog", "AuditDecision",
     "ChatSession",
     "DlpCanaryToken",
+    "ThreatState",
 ]

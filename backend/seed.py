@@ -6,6 +6,7 @@ from app.db.mongodb import connect_db, disconnect_db
 from app.models.dlp_canary import DlpCanaryToken
 from app.models.employee import Employee, EmploymentStatus
 from app.models.user import User, UserRole
+from app.services.audit_service import seal_legacy_audit_logs
 
 
 SEED_USERS = [
@@ -111,6 +112,9 @@ async def seed() -> None:
                 created_by=str(admin_user.id) if admin_user else "system",
             ).insert()
             print("[Seed] Created default DLP Canary Token: NXW-CANARY-EXEC-904")
+        sealed = await seal_legacy_audit_logs()
+        if sealed:
+            print(f"[Seed] Sealed {sealed} legacy audit record(s) into genesis hash chain")
     finally:
         await disconnect_db()
 
